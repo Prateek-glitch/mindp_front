@@ -1,7 +1,6 @@
 'use client'
 
 import React, { useState, useEffect, useRef, useCallback } from 'react'
-import { createPortal } from 'react-dom'
 import { CheckCircle2, Upload, ShieldAlert, Cpu, CheckCircle, Mic, Pause, Square, Play, Minus } from 'lucide-react'
 import PremiumSchedulingModal from './PremiumSchedulingModal'
 import { format } from 'date-fns'
@@ -99,6 +98,10 @@ export default function StayInterviewCard({
   const chunksRef = useRef<Blob[]>([])
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
+
+  // File Upload State
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [fileError, setFileError] = useState(false)
 
   useEffect(() => {
     const d = new Date()
@@ -212,6 +215,95 @@ export default function StayInterviewCard({
     }, 2500)
   }
 
+  // --- Upload Handlers ---
+  const handleUploadAreaClick = () => {
+    fileInputRef.current?.click()
+  }
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files
+    if (files && files.length > 0) {
+      const file = files[0]
+      const allowedTypes = ['.pdf', '.docx', '.txt', '.mp3', '.wav']
+      const fileExtension = file.name.substring(file.name.lastIndexOf('.')).toLowerCase()
+      
+      if (allowedTypes.includes(fileExtension)) {
+        setInterviewNotes((prev) => prev ? `${prev}\n[File Attached: ${file.name}]` : `[File Attached: ${file.name}]`)
+        setEmptyError(false)
+        setFileError(false)
+      } else {
+        setFileError(true)
+        alert('Invalid file type. Accepted: pdf, docx, txt, mp3, wav')
+      }
+    }
+  }
+
+  // --- Reusable Upload Interface ---
+  const renderUploadInterface = () => (
+    <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <h3 className="text-sm font-semibold text-white/90 mb-4">Upload Interview Data</h3>
+      
+      {/* Hidden file input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        onChange={handleFileInputChange}
+        accept=".pdf,.docx,.txt,.mp3,.wav"
+        style={{ display: 'none' }}
+      />
+
+      {/* Clickable Area */}
+      <div 
+        onClick={handleUploadAreaClick}
+        className="bg-white/5 border border-dashed border-white/20 rounded-xl p-4 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-white/10 transition-colors"
+      >
+        <Upload className="w-5 h-5 text-white/40 mb-2" />
+        <p className="text-xs font-semibold text-white/70">Upload File</p>
+        <p className="text-[10px] text-white/40 mt-1">Supported: PDF, DOCX, TXT, MP3, WAV</p>
+      </div>
+      
+      <div className="flex items-center gap-3 my-4">
+        <div className="flex-1 h-px bg-white/10" />
+        <span className="text-[10px] text-white/30 uppercase font-medium">OR Paste Notes</span>
+        <div className="flex-1 h-px bg-white/10" />
+      </div>
+
+      <textarea
+        value={interviewNotes}
+        onChange={(e) => { 
+          setInterviewNotes(e.target.value)
+          if (e.target.value.trim()) setEmptyError(false) 
+        }}
+        placeholder={currentState === 'upload_pending' 
+          ? "Paste key points from the conversation (recommended: include employee concerns, tone, and specific issues)"
+          : "Paste key points from the conversation..."}
+        className="w-full h-24 bg-black/20 border border-white/10 rounded-xl p-3 text-xs text-white/90 placeholder:text-white/30 focus:outline-none focus:border-[#B58342]/50 transition-colors resize-none"
+      />
+      {emptyError && (
+        <p className="text-red-400 text-[10px] mt-1.5 animate-pulse">Please upload a file or paste notes to continue</p>
+      )}
+
+      {/* Conditional hint only shown in the upload_pending state based on original code */}
+      {currentState === 'upload_pending' && (
+        <div className="bg-[#B58342]/10 border border-[#B58342]/20 rounded-lg p-3 mt-3">
+          <p className="text-[10px] text-[#B58342] font-semibold mb-1">Better inputs = better recommendations.</p>
+          <ul className="text-[9px] text-white/50 space-y-1 list-disc pl-3">
+            <li>What {employeeName.split(' ')[0]} is unhappy about</li>
+            <li>Specific examples discussed</li>
+            <li>Any direct quotes</li>
+          </ul>
+        </div>
+      )}
+
+      <button
+        onClick={handleSubmit}
+        className="w-full bg-blue-500/80 hover:bg-blue-500 text-white font-medium text-xs py-3 rounded-lg transition-all mt-4"
+      >
+        Submit &amp; Analyze
+      </button>
+    </div>
+  )
+
   // Recording panel — rendered inside default state  
   const renderRecordingPanel = () => {
     if (recordingState === 'idle') return null
@@ -298,36 +390,7 @@ export default function StayInterviewCard({
           </div>
         )
 
-        if (step === 'upload') return (
-          <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <h3 className="text-sm font-semibold text-white/90 mb-4">Upload Interview Data</h3>
-            <div className="bg-white/5 border border-dashed border-white/20 rounded-xl p-4 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-white/10 transition-colors">
-              <Upload className="w-5 h-5 text-white/40 mb-2" />
-              <p className="text-xs font-semibold text-white/70">Upload File</p>
-              <p className="text-[10px] text-white/40 mt-1">Supported: PDF, DOCX, TXT, MP3, WAV</p>
-            </div>
-            <div className="flex items-center gap-3 my-4">
-              <div className="flex-1 h-px bg-white/10" />
-              <span className="text-[10px] text-white/30 uppercase font-medium">OR Paste Notes</span>
-              <div className="flex-1 h-px bg-white/10" />
-            </div>
-            <textarea
-              value={interviewNotes}
-              onChange={(e) => { setInterviewNotes(e.target.value); if (e.target.value.trim()) setEmptyError(false) }}
-              placeholder="Paste key points from the conversation..."
-              className="w-full h-24 bg-black/20 border border-white/10 rounded-xl p-3 text-xs text-white/90 placeholder:text-white/30 focus:outline-none focus:border-[#B58342]/50 transition-colors resize-none"
-            />
-            {emptyError && (
-              <p className="text-red-400 text-[10px] mt-1.5 animate-pulse">Please upload a file or paste notes to continue</p>
-            )}
-            <button
-              onClick={handleSubmit}
-              className="w-full bg-blue-500/80 hover:bg-blue-500 text-white font-medium text-xs py-3 rounded-lg transition-all mt-4"
-            >
-              Submit &amp; Analyze
-            </button>
-          </div>
-        )
+        if (step === 'upload') return renderUploadInterface()
 
         if (step === 'schedule') return (
           <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
@@ -489,52 +552,7 @@ export default function StayInterviewCard({
         )
 
       case 'upload_pending':
-        return (
-          <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <h3 className="text-sm font-semibold text-white/90 mb-4">Upload Interview Data</h3>
-            
-            <div className="bg-white/5 border border-dashed border-white/20 rounded-xl p-4 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-white/10 transition-colors">
-               <Upload className="w-5 h-5 text-white/40 mb-2" />
-               <p className="text-xs font-semibold text-white/70">Upload File</p>
-               <p className="text-[10px] text-white/40 mt-1">Supported: PDF, DOCX, TXT, MP3, WAV</p>
-            </div>
-            
-            <div className="flex items-center gap-3 my-4">
-              <div className="flex-1 h-px bg-white/10" />
-              <span className="text-[10px] text-white/30 uppercase font-medium">OR Paste Notes</span>
-              <div className="flex-1 h-px bg-white/10" />
-            </div>
-
-            <textarea 
-              value={interviewNotes}
-              onChange={(e) => {
-                setInterviewNotes(e.target.value)
-                if (e.target.value.trim()) setEmptyError(false)
-              }}
-              placeholder="Paste key points from the conversation (recommended: include employee concerns, tone, and specific issues)"
-              className="w-full h-24 bg-black/20 border border-white/10 rounded-xl p-3 text-xs text-white/90 placeholder:text-white/30 focus:outline-none focus:border-[#B58342]/50 transition-colors resize-none"
-            />
-            {emptyError && (
-              <p className="text-red-400 text-[10px] mt-1.5 animate-pulse">Please upload a file or paste notes to continue</p>
-            )}
-
-            <div className="bg-[#B58342]/10 border border-[#B58342]/20 rounded-lg p-3 mt-3">
-              <p className="text-[10px] text-[#B58342] font-semibold mb-1">Better inputs = better recommendations.</p>
-              <ul className="text-[9px] text-white/50 space-y-1 list-disc pl-3">
-                <li>What {employeeName.split(' ')[0]} is unhappy about</li>
-                <li>Specific examples discussed</li>
-                <li>Any direct quotes</li>
-              </ul>
-            </div>
-
-            <button 
-              onClick={handleSubmit}
-              className="w-full bg-blue-500/80 hover:bg-blue-500 text-white font-medium text-xs py-3 rounded-lg transition-all mt-4"
-            >
-              Submit & Analyze
-            </button>
-          </div>
-        )
+        return renderUploadInterface()
 
       case 'processing':
         return (
